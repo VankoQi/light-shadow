@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>Project Caustics: Cinematic Opening</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+
+        /* 🌟 Editorial 排版层 */
+        .editorial-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10;
+            display: grid; grid-template-columns: 1fr 2fr 1fr; grid-template-rows: 1fr 2fr 1fr;
+            padding: 40px; box-sizing: border-box; opacity: 0; 
+            pointer-events: none; 
+        }
+
+        .term { 
+            font-size: 11px; font-weight: 300; letter-spacing: 0.4em; text-transform: uppercase; 
+            display: flex; align-items: center; pointer-events: auto; cursor: pointer;
+        }
+        
+        .term::before { content: ''; display: inline-block; width: 12px; height: 1px; background: rgba(255, 255, 255, 0.3); margin-right: 15px; transition: all 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+        
+        .term span {
+            background: rgba(255, 255, 255, 0.4); -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            transition: all 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+            display: inline-block; /* 🌟 必须加上这个，transform 的 scale 才会对文本生效 */
+            transform-origin: left center; /* 从左侧开始放大 */
+        }
+
+        /* 🌟 极致悬停：颜色渐变 + 尺寸放大 + 位移 */
+        .term:hover span {
+            background: linear-gradient(90deg, #00ffaa 0%, #0088ff 50%, #ff88ff 100%);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            transform: scale(1.15) translateX(5px); 
+        }
+        .term:hover::before { width: 30px; background: #fff; }
+
+        #term-light { grid-column: 1; grid-row: 1; justify-self: start; align-self: start; }
+        #term-glass { grid-column: 1; grid-row: 2; justify-self: start; align-self: start; padding-top: 10vh; }
+        #term-caustics { grid-column: 3; grid-row: 1; justify-self: end; align-self: start; flex-direction: row-reverse; }
+        #term-caustics::before { margin-right: 0; margin-left: 15px; }
+
+        .headline { grid-column: 1; grid-row: 3; justify-self: start; align-self: end; font-size: 14px; font-weight: 500; letter-spacing: 0.1em; }
+
+        /* 右下角控制器组合 */
+        .controls-wrapper {
+            grid-column: 3; grid-row: 3; justify-self: end; align-self: end;
+            display: flex; flex-direction: column; align-items: flex-end; gap: 12px;
+            pointer-events: auto;
+        }
+
+        .music-bar {
+            display: flex; align-items: center; gap: 12px;
+            padding: 8px 18px; border-radius: 30px;
+            background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: rgba(255,255,255,0.6); font-size: 10px; letter-spacing: 0.1em;
+            transition: all 0.3s ease; cursor: pointer;
+        }
+        .music-bar:hover { background: rgba(255, 255, 255, 0.1); color: #fff; border-color: rgba(255,255,255,0.3); }
+        .music-icon { font-size: 14px; color: #00ffaa; }
+
+        .color-panel {
+            display: flex; align-items: center; gap: 12px; padding: 8px 18px; border-radius: 30px;
+            background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .color-panel label { font-size: 10px; letter-spacing: 0.1em; color: rgba(255,255,255,0.5); }
+        .color-panel input[type="color"] { -webkit-appearance: none; border: none; width: 18px; height: 18px; border-radius: 50%; cursor: pointer; background: transparent; }
+        .color-panel input[type="color"]::-webkit-color-swatch { border: 1px solid rgba(255,255,255,0.3); border-radius: 50%; }
+
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+</head>
+<body>
+
+    <div class="editorial-overlay" id="ui-overlay">
+        <div class="term" id="term-light"><span>LIGHT</span></div>
+        <div class="term" id="term-glass"><span>GLASS</span></div>
+        <div class="term" id="term-caustics"><span>CAUSTICS</span></div>
+        
+        <div class="headline"> PROJECT CAUSTICS </div>
+
+        <div class="controls-wrapper">
+            <div class="music-bar" onclick="window.open('https://soundcloud.com/avrelius-music', '_blank')">
+                <span class="music-icon">♫</span>
+                <span>SOUNDCLOUD / TECHNO</span>
+            </div>
+            <div class="color-panel">
+                <label for="bg-picker">Color Theme</label>
+                <input type="color" id="bg-picker" value="#000000">
+            </div>
+        </div>
+    </div>
+
+    <script async src="https://unpkg.com/es-module-shims@1.6.3/dist/es-module-shims.js"></script>
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.150.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.150.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#000000'); 
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        
+        // 🌟 1. 开场前：把摄像机放在极高、极远的侧方深渊
+        camera.position.set(8, 5, 12); 
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        document.body.appendChild(renderer.domElement);
+
+        // --- 柔光影棚 ---
+        function createSoftbox() {
+            const size = 512;
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createRadialGradient(size/2,size/2,0, size/2,size/2,size/2);
+            grad.addColorStop(0, 'white'); grad.addColorStop(0.4, 'rgba(255,255,255,0.3)'); grad.addColorStop(1, 'transparent');
+            ctx.fillStyle = grad; ctx.fillRect(0,0,size,size);
+            const tex = new THREE.Texture(canvas); tex.needsUpdate = true;
+            return tex;
+        }
+        const envScene = new THREE.Scene();
+        const light = new THREE.Mesh(new THREE.PlaneGeometry(20,20), new THREE.MeshBasicMaterial({map: createSoftbox(), transparent:true, blending:THREE.AdditiveBlending}));
+        light.position.set(5,5,-5); light.lookAt(0,0,0);
+        envScene.add(light);
+        scene.environment = new THREE.PMREMGenerator(renderer).fromScene(envScene).texture;
+
+        const sphereGroup = new THREE.Group();
+        scene.add(sphereGroup);
+
+        const glassMat = new THREE.MeshPhysicalMaterial({ transmission: 1, ior: 1.52, thickness: 2.5, roughness: 0.02, clearcoat: 1 });
+        const geometry = new THREE.SphereGeometry(1.2, 80, 80); 
+        const sphere = new THREE.Mesh(geometry, glassMat);
+        sphereGroup.add(sphere);
+
+        const originalPositions = [];
+        const posAttr = geometry.attributes.position;
+        for(let i=0; i<posAttr.count; i++) {
+            originalPositions.push(new THREE.Vector3().fromBufferAttribute(posAttr, i));
+        }
+
+        const cfg = { amp: 0.04, spd: 1.2, complex: 1.8, mX: 1.0, mY: 1.0, mZ: 1.0 };
+
+        const setMode = (amp, complex, x, y, z) => {
+            gsap.to(cfg, { amp, complex, mX: x, mY: y, mZ: z, duration: 1.5, ease: "power3.out" });
+        };
+
+        document.getElementById('term-light').onmouseenter = () => setMode(0.22, 1.2, 2.5, 0.4, 0.4); 
+        document.getElementById('term-glass').onmouseenter = () => setMode(0.15, 2.2, 1.5, 1.5, 1.5);
+        document.getElementById('term-caustics').onmouseenter = () => setMode(0.12, 4.5, 2.2, 2.2, 2.2); 
+        
+        document.querySelectorAll('.term').forEach(t => {
+            t.onmouseleave = () => setMode(0.04, 1.8, 1.0, 1.0, 1.0);
+        });
+
+        document.getElementById('bg-picker').oninput = (e) => scene.background.set(e.target.value);
+
+        const composer = new EffectComposer(renderer);
+        composer.addPass(new RenderPass(scene, camera));
+        composer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.2, 0.4, 0.85));
+
+        // 🌟 2. 电影级开场运镜时间轴
+        const openingTl = gsap.timeline();
+        
+        // 让核心水滴开场时也有一个漂亮的翻滚入场
+        gsap.from(sphereGroup.rotation, {
+            duration: 4, x: Math.PI / 2, y: -Math.PI / 2, ease: "power3.out"
+        });
+
+        // 摄像机螺旋推进
+        openingTl.to(camera.position, {
+            duration: 4,
+            x: 0, 
+            y: 0, 
+            z: 4.5, // 最终停靠的绝佳位置
+            ease: "power3.inOut",
+            onUpdate: () => {
+                // 🌟 在飞行的每一帧，强迫摄像机死死盯住宇宙中心的水滴
+                camera.lookAt(0, 0, 0);
+            }
+        }, 0);
+
+        // UI 在镜头平稳后缓缓浮现
+        openingTl.to("#ui-overlay", { 
+            opacity: 1, 
+            duration: 2, 
+            ease: "power2.out" 
+        }, 2.5); // 在 2.5 秒时开始淡入文字
+
+        const clock = new THREE.Clock();
+        const tempV = new THREE.Vector3();
+        let targetX = 0, targetY = 0;
+        
+        document.addEventListener('mousemove', (e) => {
+            targetX = (e.clientX - window.innerWidth/2) / (window.innerWidth/2);
+            targetY = (e.clientY - window.innerHeight/2) / (window.innerHeight/2);
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const t = clock.getElapsedTime();
+
+            const positions = geometry.attributes.position;
+            for(let i=0; i<positions.count; i++) {
+                const o = originalPositions[i];
+                const noise = (
+                    Math.sin(o.x * cfg.complex + t * cfg.spd) * cfg.mX + 
+                    Math.cos(o.y * cfg.complex + t * cfg.spd) * cfg.mY + 
+                    Math.sin(o.z * cfg.complex + t * cfg.spd) * cfg.mZ
+                ) * cfg.amp;
+                
+                tempV.copy(o).normalize().multiplyScalar(1.2 + noise);
+                positions.setXYZ(i, tempV.x, tempV.y, tempV.z);
+            }
+            positions.needsUpdate = true;
+            geometry.computeVertexNormals();
+
+            sphereGroup.rotation.y += 0.003;
+            // 视差跟随
+            sphereGroup.rotation.y += 0.05 * (targetX * 0.5 - sphereGroup.rotation.y);
+            sphereGroup.rotation.x += 0.05 * (targetY * 0.5 - sphereGroup.rotation.x);
+
+            composer.render();
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight); composer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
